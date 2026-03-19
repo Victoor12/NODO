@@ -1,0 +1,11 @@
+services:
+  nodo-app:
+    build: .
+    container_name: nodo
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+    volumes:
+      - ./Server/nodo_session.db:/app/Server/nodo_session.db
+    restart: unless-stopped
