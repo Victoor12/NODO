@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NODO — Chat</title>
+    <meta name="description" content="NODO: red de comunicación local cifrada y segura.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="./css/chat.css">
+</head>
+
+<body>
+
+    <!-- Mobile sidebar -->
+    <div class="sidebar-overlay" id="overlay"></div>
+
+    <div class="main-layout">
+
+        <aside class="sidebar-left" id="sidebarLeft">
+            <div class="sidebar-header">
+                <h3>Conexiones</h3>
+            </div>
+            <div class="user-list">
+                <div class="user-item active">
+                    <span class="dot online"></span> Tú (Usuario)
+                </div>
+                <div class="user-item">
+                    <span class="dot offline"></span> Admin_Nodo
+                </div>
+            </div>
+        </aside>
+
+        <!-- Chat -->
+        <div class="chat-container">
+
+            <div class="chat-header">
+                <!-- Hamburger  -->
+                <button class="hamburger" id="menuBtn" aria-label="Menú">
+                    <i class="bi bi-layout-sidebar"></i>
+                </button>
+
+                <h2>NODO - COMUNICACIÓN LOCAL</h2>
+
+                <div class="status">
+                    <span class="dot online"></span>
+                    EN LÍNEA
+                </div>
+            </div>
+
+            <div class="messages" id="messages">
+
+                <div class="message other">
+                    <span class="user-label">Juan Pablo</span>
+                    <div class="bubble">Hola ¿Alguien necesita ayuda?</div>
+                </div>
+
+                <div class="message admin">
+                    <span class="admin-label">
+                        <i class="bi bi-megaphone-fill"></i>
+                        Sistema · Alerta Prioritaria
+                    </span>
+                    <div class="bubble">
+                        Reportar estado y ubicación cada 30 minutos
+                    </div>
+                </div>
+
+                <div class="message me">
+                    <div class="bubble">Estoy bien, sin novedades.</div>
+                </div>
+
+                <span class="protocol">
+                    <i class="bi bi-shield-lock-fill"></i>
+                    Protocolo de Emergencia Activo
+                </span>
+
+            </div>
+
+            <div class="chat-input">
+                <div class="input-pill">
+                    <i class="bi bi-pencil" style="color:var(--muted);font-size:14px;"></i>
+                    <input type="text" id="msgInput" placeholder="Escribe un reporte o mensaje…" autocomplete="off" inputmode="text" enterkeyhint="send">
+                </div>
+                <button class="send-btn" id="sendBtn" aria-label="Enviar">
+                    <i class="bi bi-send-fill"></i>
+                </button>
+            </div>
+
+        </div>
+
+        <aside class="sidebar-right" id="sidebarRight">
+
+            <div class="info-group">
+                <p class="panel-title">Estado de Nodo</p>
+
+                <div class="stat-row">
+                    <i class="bi bi-reception-4"></i>
+                    <div>
+                        <span class="stat-label">Señal</span>
+                        <span class="stat-value">Excelente</span>
+                    </div>
+                </div>
+
+                <div class="stat-row">
+                    <i class="bi bi-shield-check"></i>
+                    <div>
+                        <span class="stat-label">Cifrado</span>
+                        <span class="stat-value">AES-256</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="field-note">
+                <p class="note-title">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                    Nota de Campo
+                </p>
+                <p>Mantener comunicación breve y precisa. Evitar saturación de canal.</p>
+            </div>
+
+        </aside>
+
+    </div>
+
+    <script>
+        /*  Mobile sidebar */
+        const overlay = document.getElementById('overlay');
+        const sidebarLeft = document.getElementById('sidebarLeft');
+        const menuBtn = document.getElementById('menuBtn');
+
+        function closeSidebars() {
+            sidebarLeft.classList.remove('open');
+            overlay.classList.remove('visible');
+        }
+
+        menuBtn.addEventListener('click', () => {
+            const isOpen = sidebarLeft.classList.toggle('open');
+            overlay.classList.toggle('visible', isOpen);
+        });
+
+        overlay.addEventListener('click', closeSidebars);
+    </script>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="./js/chat.js"></script>
+
+</body>
+
+</html>
