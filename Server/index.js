@@ -122,6 +122,7 @@ const dbHelpers = {
 const state = {
     startTime: Date.now(),
     emergencyProtocol: false,
+    isActive: true,
 };
 
 // ─────────────────────────────────────────
@@ -172,7 +173,7 @@ process.on('SIGTERM', shutdown); // Kill desde el sistema
 // ─────────────────────────────────────────
 
 app.use(helmet({
-    contentSecurityPolicy: false // Desactivado para no bloquear WebSockets o CSS en red local
+    contentSecurityPolicy: false // Desactivado para no bloquear WebSockets en red local
 }));
 app.use(compression());
 app.use(express.json());
@@ -182,10 +183,10 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, '../Client/index.ht
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, '../Client/chat.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '../Client/admin.html')));
 
-// API REST — estado del nodo
+// API REST — estado de nodo
 app.get('/api/status', (req, res) => {
     res.json({
-        status: 'active',
+        status: state.isActive ? 'active' : 'inactive',
         ip: getServerIP(),
         uptime: getUptime(),
         connectedUsers: dbHelpers.getUsers().length,
@@ -201,10 +202,16 @@ io.on('connection', (socket) => {
     const clientIP = (socket.handshake.headers['x-forwarded-for'] ||
         socket.handshake.address).replace('::ffff:', '');
 
-    // ── 1. Usuario se une ───────────────────
+    // ── 1. Usuario se une ──
     socket.on('user:join', (name) => {
         if (!name || typeof name !== 'string') return;
         const cleanName = xss(name.trim().slice(0, 30));
+
+        if (!state.isActive && cleanName !== 'Admin_Nodo') {
+            socket.emit('kicked', 'El servidor está apagado actualmente. No se permiten nuevas conexiones.');
+            socket.disconnect(true);
+            return;
+        }
 
         dbHelpers.addUser(socket.id, cleanName, clientIP);
         socket.join('general');
@@ -217,6 +224,7 @@ io.on('connection', (socket) => {
             users: dbHelpers.getUsers(),
             serverIP: getServerIP(),
             emergencyProtocol: state.emergencyProtocol,
+            isActive: state.isActive,
         });
 
         // Notificar a todos
@@ -226,8 +234,9 @@ io.on('connection', (socket) => {
         console.log(`[+] ${cleanName} conectado desde ${clientIP}`);
     });
 
-    // ── 2. Mensaje de chat ──────────────────
+    // ── 2. Mensaje de chat ───
     socket.on('message:send', (text) => {
+        if (!state.isActive) return;
         const user = dbHelpers.getUserById(socket.id);
         if (!user || !text || typeof text !== 'string') return;
 
@@ -238,7 +247,7 @@ io.on('connection', (socket) => {
         io.to('general').emit('message:new', msg);
     });
 
-    // ── 3. Admin: alerta global ─────────────
+    // ── 3. Admin: alerta global ───
     socket.on('admin:alert', (text) => {
         const user = dbHelpers.getUserById(socket.id);
         if (!user || !text) return;
@@ -258,8 +267,8 @@ io.on('connection', (socket) => {
         state.emergencyProtocol = !!active;
 
         const text = active
-            ? '⚠️ PROTOCOLO DE EMERGENCIA ACTIVADO — Reportar estado y ubicación cada 30 minutos'
-            : '✅ Protocolo de emergencia desactivado';
+            ? ' PROTOCOLO DE EMERGENCIA ACTIVADO — Reportar estado y ubicación cada 30 minutos'
+            : ' Protocolo de emergencia desactivado';
 
         const msg = dbHelpers.addMessage('SISTEMA', text, 'system');
         io.emit('message:new', msg);
@@ -273,7 +282,7 @@ io.on('connection', (socket) => {
         io.emit('log:new', log);
     });
 
-    // ── 5. Admin: kick usuario ──────────────
+    // ── 5. Admin: kick usuario ───
     socket.on('admin:kick', (targetId) => {
         const admin = dbHelpers.getUserById(socket.id);
         const target = dbHelpers.getUserById(targetId);
@@ -288,18 +297,18 @@ io.on('connection', (socket) => {
         io.emit('log:new', log);
     });
 
-    // ── 6. Admin: limpiar logs ──────────────
+    // ── 6. Admin: limpiar logs ───
     socket.on('admin:clearLogs', () => {
         dbHelpers.clearLogs();
         io.emit('logs:cleared');
     });
 
-    // ── 7. Admin: pedir logs ────────────────
+    // ── 7. Admin: pedir logs ───
     socket.on('admin:getLogs', () => {
         socket.emit('logs:update', dbHelpers.getLogs());
     });
 
-    // ── 8. Admin: ping (uptime) ─────────────
+    // ── 8. Admin: ping (uptime) ───
     socket.on('admin:ping', () => {
         socket.emit('admin:pong', {
             uptime: getUptime(),
@@ -308,19 +317,40 @@ io.on('connection', (socket) => {
         });
     });
 
-    // ── Admin: apagar servidor ──────────────
+    // ── Admin: apagar servidor ───
     socket.on('admin:shutdown', () => {
         const user = dbHelpers.getUserById(socket.id);
         if (!user) return;
 
-        // Notificar a todos antes de apagar
-        io.emit('server:shutdown', 'El administrador ha apagado el servidor.');
+        if (state.isActive) {
+            state.isActive = false;
+            // Notificar a todos antes de apagar
+            io.emit('server:shutdown', 'El administrador ha apagado el servidor. La comunicación ha sido deshabilitada.');
 
-        // Dar 2 segundos para que el mensaje llegue, luego apagar
-        setTimeout(() => shutdown(), 2000);
+            // Desconectar a todos excepto al admin
+            const sockets = io.sockets.sockets;
+            for (const [sid, s] of sockets.entries()) {
+                const u = dbHelpers.getUserById(sid);
+                if (u && u.name !== 'Admin_Nodo') {
+                    s.disconnect(true);
+                }
+            }
+
+            db.prepare("DELETE FROM users WHERE name != 'Admin_Nodo'").run();
+
+            const log = dbHelpers.addLog('Servidor APAGADO (Soft Shutdown)', user.name);
+            io.emit('log:new', log);
+            io.emit('server:status', state.isActive);
+            io.emit('users:update', dbHelpers.getUsers());
+        } else {
+            state.isActive = true;
+            const log = dbHelpers.addLog('Servidor ENCENDIDO', user.name);
+            io.emit('log:new', log);
+            io.emit('server:status', state.isActive);
+        }
     });
 
-    // ── 9. Desconexión ──────────────────────
+    // ── 9. Desconexión ───
     socket.on('disconnect', () => {
         const user = dbHelpers.getUserById(socket.id);
         if (!user) return;
@@ -342,11 +372,10 @@ io.on('connection', (socket) => {
 server.listen(PORT, '0.0.0.0', () => {
     const ip = getServerIP();
     dbHelpers.addLog('Servidor NODO iniciado');
-    console.log('╔════════════════════════════════════╗');
-    console.log('║        NODO - Servidor activo       ║');
-    console.log('╠════════════════════════════════════╣');
-    console.log(`║  Local:   http://localhost:${PORT}     ║`);
-    console.log(`║  Red:     http://${ip}:${PORT}   ║`);
-    console.log('║  BD:      nodo_session.db (efímera) ║');
-    console.log('╚════════════════════════════════════╝');
+
+    console.log('\n=== NODO SERVER ===');
+    console.log(`Servidor activo en puerto ${PORT}`);
+    console.log(`Local: http://localhost:${PORT}`);
+    console.log(`Red local: http://${ip}:${PORT}`);
+    console.log(`Base de datos: nodo_session.db (efímera)\n`);
 });

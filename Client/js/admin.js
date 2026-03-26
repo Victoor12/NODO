@@ -5,7 +5,7 @@
 //  Panel de administración conectado al servidor vía Socket.io
 // ─────────────────────────────────────────
 
-const socket = io(); // Se conecta automáticamente al servidor que sirvió la página
+const socket = io(); // Se conecta automáticamente al servidor 
 
 // ─────────────────────────────────────────
 //  ESTADO LOCAL
@@ -33,28 +33,57 @@ socket.on('admin:pong', ({ uptime, connectedUsers, users }) => {
 });
 
 // ─────────────────────────────────────────
-//  ESTADO DEL SERVIDOR (toggle)
+//  ESTADO DEL SERVIDOR 
 // ─────────────────────────────────────────
 
 document.getElementById('toggleServerBtn').addEventListener('click', toggleServer);
 
 function toggleServer() {
     const isActive = document.getElementById('serverStatusText').textContent.includes('ACTIVO');
-    if (!isActive) return;
 
-    if (confirm('¿Seguro que quieres apagar el servidor? Todos los usuarios serán desconectados.')) {
-        socket.emit('admin:shutdown');
+    if (isActive) {
+        if (confirm('¿Seguro que quieres apagar el servidor? Todos los usuarios serán desconectados y no podrán mandar mensajes.')) {
+            socket.emit('admin:shutdown');
+        }
+    } else {
+        if (confirm('¿Deseas encender de nuevo el servidor y permitir conexiones?')) {
+            socket.emit('admin:shutdown');
+        }
     }
 }
 
 // ─────────────────────────────────────────
-//  IP DEL NODO
+//  IP DE NODO
 // ─────────────────────────────────────────
 
-socket.on('init', ({ serverIP }) => {
+socket.on('init', ({ serverIP, isActive }) => {
     const el = document.getElementById('metricIP');
     if (el) el.textContent = serverIP;
+    if (isActive !== undefined) updateServerStatusUI(isActive);
 });
+
+socket.on('server:status', (isActive) => {
+    updateServerStatusUI(isActive);
+});
+
+function updateServerStatusUI(isActive) {
+    const statusText = document.getElementById('serverStatusText');
+    const metricStatus = document.getElementById('metricStatus');
+    const pulseDot = document.querySelector('#serverStatusBadge .pulse-dot');
+    const iconBtn = document.querySelector('.metric-icon.green');
+    
+    if (isActive) {
+        if (statusText) statusText.textContent = 'SERVIDOR ACTIVO';
+        if (metricStatus) metricStatus.textContent = 'Activo';
+        if (pulseDot) pulseDot.style.background = '#10b981';
+        if (iconBtn) iconBtn.style.color = '';
+    } else {
+        if (statusText) statusText.textContent = 'SERVIDOR APAGADO';
+        if (metricStatus) metricStatus.textContent = 'Apagado';
+        if (pulseDot) pulseDot.style.background = '#ef4444';
+        if (iconBtn) iconBtn.style.color = '#ef4444';
+    }
+}
 
 // ─────────────────────────────────────────
 //  USUARIOS CONECTADOS
@@ -110,7 +139,7 @@ function renderUserTable(users) {
 }
 
 // ─────────────────────────────────────────
-//  DESCONECTAR USUARIO (kick)
+//  DESCONECTAR USUARIO 
 // ─────────────────────────────────────────
 
 function kickUser(socketId, username) {
@@ -172,7 +201,7 @@ document.getElementById('sendAlertBtn').addEventListener('click', sendAlert);
 // ─────────────────────────────────────────
 
 socket.on('emergency:update', (active) => {
-    // Si tienes un toggle o indicador visual del protocolo en el admin, actualízalo aquí
+
     const el = document.getElementById('emergencyStatus');
     if (el) el.textContent = active ? 'ACTIVO' : 'INACTIVO';
 });
@@ -252,20 +281,21 @@ document.querySelectorAll('.nav-item').forEach(item => {
 (function init() {
     sendAlertBtn.disabled = true;
 
-    // Registrar admin en el servidor con nombre especial
-    socket.emit('user:join', 'Admin_Nodo');
-
-    // Pedir logs actuales al servidor
-    socket.emit('admin:getLogs');
-
     // Iniciar sync de uptime
     startUptimeSync();
 
     // Recibir logs históricos al conectarse
     socket.on('logs:update', (logs) => {
+        const feed = document.getElementById('logFeed');
+        if (feed) feed.innerHTML = '';
         logs.forEach(entry => addLog('system', entry.action));
     });
 })();
+
+socket.on('connect', () => {
+    socket.emit('user:join', 'Admin_Nodo');
+    socket.emit('admin:getLogs');
+});
 
 // ─────────────────────────────────────────
 //  UTILIDADES

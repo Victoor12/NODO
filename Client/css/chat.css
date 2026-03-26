@@ -519,7 +519,7 @@ body {
     }
 }
 
-/* Alineación correcta de mensajes propios */
+/* Alineación mensajes propios */
 .message.me {
     align-self: flex-end;
     align-items: flex-end;

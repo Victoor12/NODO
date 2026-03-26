@@ -33,7 +33,16 @@ if (!myName) {
 
 // Al conectarse, registrar el usuario en el servidor
 socket.on('connect', () => {
+    msgInput.disabled = false;
+    sendBtn.disabled = false;
+    msgInput.placeholder = 'Escribe un mensaje...';
     socket.emit('user:join', myName);
+});
+
+socket.on('disconnect', () => {
+    msgInput.disabled = true;
+    sendBtn.disabled = true;
+    msgInput.placeholder = 'Conexión perdida. Reconectando...';
 });
 
 // ─────────────────────────────────────────
@@ -107,6 +116,8 @@ socket.on('kicked', (reason) => {
 
 // ── Admin: apagar servidor ──────────────
 socket.on('server:shutdown', (reason) => {
+    msgInput.disabled = true;
+    sendBtn.disabled = true;
     localStorage.removeItem('nodoUser');
     alert(reason);
     window.location.href = './index.html';
